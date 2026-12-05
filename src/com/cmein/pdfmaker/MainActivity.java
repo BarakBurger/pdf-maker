@@ -150,6 +150,9 @@ public class MainActivity extends Activity {
         Intent intent;
         if (Build.VERSION.SDK_INT >= 33) {
             intent = new Intent(MediaStore.ACTION_PICK_IMAGES);
+            // Without this the photo picker offers videos too, and a video
+            // decodes to nothing and lands as a broken page.
+            intent.setType("image/*");
             intent.putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX,
                     Math.min(MAX_FROM_GALLERY, MediaStore.getPickImagesMaxLimit()));
         } else {
