@@ -1,4 +1,4 @@
-package com.barakburger.pdfmaker;
+package com.cmein.pdfmaker;
 
 import android.content.ContentProvider;
 import android.content.ContentValues;
@@ -20,7 +20,7 @@ import java.io.IOException;
  */
 public class FilesProvider extends ContentProvider {
 
-    public static final String AUTHORITY = "com.barakburger.pdfmaker.files";
+    public static final String AUTHORITY = "com.cmein.pdfmaker.files";
     private static final String DIR = "shared";
 
     /** The one directory whose contents may leave this app. */

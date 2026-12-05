@@ -1,4 +1,4 @@
-package com.barakburger.pdfmaker;
+package com.cmein.pdfmaker;
 
 import android.graphics.Bitmap;
 import android.net.Uri;

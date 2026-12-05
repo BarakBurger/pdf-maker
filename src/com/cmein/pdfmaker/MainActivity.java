@@ -1,4 +1,4 @@
-package com.barakburger.pdfmaker;
+package com.cmein.pdfmaker;
 
 import android.app.Activity;
 import android.app.AlertDialog;
