@@ -8,7 +8,7 @@ Paste straight into Main store listing. Counts checked against Google's limits.
 Turn photos and scans into a clean A4 PDF. No ads, no account, works offline.
 ```
 
-## Full description (1666 / 4000)
+## Full description (1781 / 4000)
 
 ```
 Pick photos from your gallery or take new ones with the camera, put them in the order you want, and get a clean A4 PDF you can share, open or save.
@@ -36,6 +36,9 @@ About 145 KB to download. It opens instantly and builds a PDF in a few seconds.
 
 GOOD FOR
 Receipts and invoices, ID and passport pages, handwritten notes, whiteboards, forms you need to sign and send back, contracts, school work, and anything else you would otherwise photograph and email as a pile of loose images.
+
+ALSO FROM US
+CmeIn.com turns a handful of ordinary phone photos of you into realistic, candid photos of yourself.
 ```
 
 ## Assets
