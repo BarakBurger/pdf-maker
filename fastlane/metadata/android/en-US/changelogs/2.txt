@@ -1,0 +1,3 @@
+Smaller PDFs. A PDF built from phone photos is now about ten times smaller than before, with no visible loss of quality.
+
+Your pages are kept. The photos you added stay in place, in order, when you leave the app and come back, even if Android closed it in the meantime.

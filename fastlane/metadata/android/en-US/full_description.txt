@@ -1,0 +1,23 @@
+Pick photos from your gallery or take them with the camera, put them in the order you want, and get a PDF.
+
+One photo per page, on A4. The page turns landscape for a landscape photo, and the photo is placed inside a 24pt margin. Photos taken sideways come out upright, because the EXIF orientation is honoured.
+
+The PDF is small. The page carries the JPEG itself rather than every pixel of it, so a handful of phone photos come to a few hundred kilobytes instead of several megabytes.
+
+Your document survives. The photos you add are kept in the app's own storage with their order, so if Android closes the app in the background your pages are still there when you come back.
+
+WHAT IT ASKS FOR
+
+Nothing. No runtime permissions at all, and none declared in the manifest. The gallery uses the system photo picker, which hands over only the images you chose. The camera uses a capture intent, so the device camera app does the work.
+
+No account, no ads, no analytics, no network.
+
+WHAT IT WILL NOT DO
+
+It does not scan, deskew or sharpen. It puts your photos on pages.
+
+It does not convert PDFs back into photos, merge existing PDFs, or edit one.
+
+OPEN SOURCE
+
+MIT licensed. The source is on GitHub, so every claim above can be checked against the code.
