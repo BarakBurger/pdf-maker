@@ -1,17 +1,32 @@
 #!/bin/bash
 # Build PDF Maker without Gradle.
-#   ./build.sh            build a debug-signed APK  (build/pdf-maker.apk)
+#   ./build.sh            build a release-signed APK (build/pdf-maker.apk)
 #   ./build.sh <serial>   build the APK, install it on that device and launch it
 #   ./build.sh --aab      build an upload-signed App Bundle (build/pdf-maker.aab)
 #
 # Play only accepts the .aab for a new app. The APK is for testing on a device.
 #
+#
+# No --key-pass here on purpose. apksigner reads a `file:` password source once
+# and then hits end of file, so passing the same file to --ks-pass and
+# --key-pass fails with "end of file reached". These keystores are PKCS12, where
+# the key password is the keystore password, and apksigner falls back to the
+# keystore password for the key when --key-pass is left out. A keystore with a
+# separate key password would need its own file passed to --key-pass.
 # DEBUGGABLE=1 marks the build debuggable, so `adb run-as` can read the app's
 # private files while testing. Leave it unset for anything you hand over.
 #
 # The bundle is signed with the upload key, NOT the key Play serves to users:
 # Play App Signing re-signs it. Override the defaults with KEYSTORE, KEY_ALIAS
 # and KEYSTORE_PASS_FILE if the key ever moves.
+#
+# The APK is signed with the release key, the one that signs what is published
+# outside Play (IzzyOnDroid, direct download). That signature has to stay the
+# same for every future update, or no one can install the update over the app
+# they already have. Override it with RELEASE_KEYSTORE, RELEASE_KEY_ALIAS and
+# RELEASE_KEYSTORE_PASS_FILE. For this app it is the same key file as the Play
+# upload key above. If the release keystore is missing the build falls back to
+# the debug key and says so, loudly: a debug-signed APK must never be shipped.
 set -euo pipefail
 
 SDK="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
@@ -22,6 +37,9 @@ BUNDLETOOL="${BUNDLETOOL:-$HOME/.android-tools/bundletool/bundletool.jar}"
 KEYSTORE="${KEYSTORE:-$HOME/.android-keys/pdf-maker-upload.jks}"
 KEY_ALIAS="${KEY_ALIAS:-upload}"
 KEYSTORE_PASS_FILE="${KEYSTORE_PASS_FILE:-$HOME/.android-keys/pdf-maker-upload.pass}"
+RELEASE_KEYSTORE="${RELEASE_KEYSTORE:-$HOME/.android-keys/pdf-maker-upload.jks}"
+RELEASE_KEY_ALIAS="${RELEASE_KEY_ALIAS:-upload}"
+RELEASE_KEYSTORE_PASS_FILE="${RELEASE_KEYSTORE_PASS_FILE:-$HOME/.android-keys/pdf-maker-upload.pass}"
 MIN_SDK=26
 TARGET_SDK=36
 PKG=com.cmein.pdfmaker
@@ -88,11 +106,24 @@ cp build/linked.apk build/unaligned.apk
 
 echo "[5/6] align + sign"
 "$BT/zipalign" -f 4 build/unaligned.apk build/aligned.apk
-"$BT/apksigner" sign --min-sdk-version $MIN_SDK \
-    --ks "$HOME/.android/debug.keystore" --ks-pass pass:android --key-pass pass:android \
-    --ks-key-alias androiddebugkey \
-    --out build/pdf-maker.apk build/aligned.apk
+if [ -f "$RELEASE_KEYSTORE" ] && [ -f "$RELEASE_KEYSTORE_PASS_FILE" ]; then
+    echo "      key: RELEASE, $RELEASE_KEYSTORE (alias $RELEASE_KEY_ALIAS)"
+    "$BT/apksigner" sign --min-sdk-version $MIN_SDK \
+        --ks "$RELEASE_KEYSTORE" \
+        --ks-pass "file:$RELEASE_KEYSTORE_PASS_FILE" \
+        --ks-key-alias "$RELEASE_KEY_ALIAS" \
+        --out build/pdf-maker.apk build/aligned.apk
+else
+    echo "      key: DEBUG. No release keystore at $RELEASE_KEYSTORE." >&2
+    echo "      This APK carries the public Android debug key, so anyone" >&2
+    echo "      can forge an update to it. Test device only, NEVER publish it." >&2
+    "$BT/apksigner" sign --min-sdk-version $MIN_SDK \
+        --ks "$HOME/.android/debug.keystore" --ks-pass pass:android --key-pass pass:android \
+        --ks-key-alias androiddebugkey \
+        --out build/pdf-maker.apk build/aligned.apk
+fi
 "$BT/apksigner" verify build/pdf-maker.apk
+"$BT/apksigner" verify --print-certs build/pdf-maker.apk | grep -i "SHA-256 digest"
 
 echo "[6/6] done: build/pdf-maker.apk ($(du -h build/pdf-maker.apk | cut -f1))"
 

@@ -3,3 +3,13 @@ build/
 .DS_Store
 *.aab
 *.apks
+
+# Build output and signing material. A keystore or its password must
+# never reach the repository.
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pass
+keystore.properties
+signing.properties
