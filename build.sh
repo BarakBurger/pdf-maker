@@ -133,6 +133,9 @@ if [ "$MODE" = aab ]; then
     # bundletool wants the module laid out as manifest/ dex/ res/ resources.pb,
     # not the flat shape aapt2 emits.
     rm -rf build/module && mkdir -p build/module/manifest build/module/dex
+    for t in zip unzip; do
+        command -v $t >/dev/null || { echo "build.sh: --aab needs $t, which is not installed." >&2; exit 1; }
+    done
     (cd build/module && unzip -q ../linked.apk)
     mv build/module/AndroidManifest.xml build/module/manifest/AndroidManifest.xml
     cp build/dex/classes.dex build/module/dex/classes.dex
@@ -155,7 +158,12 @@ fi
 
 echo "[4/6] package"
 cp build/linked.apk build/unaligned.apk
-(cd build/dex && zip -q ../unaligned.apk classes.dex)
+# jar, not zip. zip is not in a Debian base image and F-Droid's buildserver does
+# not install it, so `zip` here failed the F-Droid build after four of six steps.
+# javac is required by this build, so the JDK is present, so jar is present.
+# Checked before switching: jar leaves resources.arsc STORED, which API 30+
+# requires, adds no META-INF/MANIFEST.MF, and produces the same 42 entries.
+(cd build/dex && jar uf ../unaligned.apk classes.dex)
 
 echo "[5/6] align + sign"
 "$BT/zipalign" -f 4 build/unaligned.apk build/aligned.apk
