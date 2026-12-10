@@ -3,6 +3,8 @@
 #   ./build.sh            build a release-signed APK (build/pdf-maker.apk)
 #   ./build.sh <serial>   build the APK, install it on that device and launch it
 #   ./build.sh --aab      build an upload-signed App Bundle (build/pdf-maker.aab)
+#   ./build.sh --unsigned build an unsigned APK, for F-Droid and anyone else
+#                         who signs with their own key
 #
 # Play only accepts the .aab for a new app. The APK is for testing on a device.
 #
@@ -30,8 +32,11 @@
 set -euo pipefail
 
 SDK="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
-BT="$SDK/build-tools/37.0.0"
-PLATFORM="$SDK/platforms/android-37.0/android.jar"
+# Highest installed build-tools and platform at or above TARGET_SDK, rather than
+# one pinned version: this has to build on F-Droid's buildserver and on anyone
+# else's machine, neither of which has the exact versions this Mac happens to.
+BT="${BUILD_TOOLS:-$(ls -d "$SDK"/build-tools/* 2>/dev/null | sort -V | tail -1)}"
+PLATFORM="${ANDROID_JAR:-$(ls -d "$SDK"/platforms/android-* 2>/dev/null | sort -V | tail -1)/android.jar}"
 ADB="$SDK/platform-tools/adb"
 BUNDLETOOL="${BUNDLETOOL:-$HOME/.android-tools/bundletool/bundletool.jar}"
 KEYSTORE="${KEYSTORE:-$HOME/.android-keys/pdf-maker-upload.jks}"
@@ -49,7 +54,9 @@ export PATH="$JAVA_HOME/bin:$PATH"
 
 MODE=apk
 SERIAL=""
-if [ "${1:-}" = "--aab" ]; then MODE=aab; elif [ $# -ge 1 ]; then SERIAL="$1"; fi
+if [ "${1:-}" = "--aab" ]; then MODE=aab
+elif [ "${1:-}" = "--unsigned" ]; then MODE=unsigned
+elif [ $# -ge 1 ]; then SERIAL="$1"; fi
 
 cd "$(dirname "$0")"
 rm -rf build
@@ -106,6 +113,12 @@ cp build/linked.apk build/unaligned.apk
 
 echo "[5/6] align + sign"
 "$BT/zipalign" -f 4 build/unaligned.apk build/aligned.apk
+if [ "$MODE" = unsigned ]; then
+    # F-Droid, and anyone else who signs with their own key, wants it unsigned.
+    cp build/aligned.apk build/pdf-maker-unsigned.apk
+    echo "[6/6] done, UNSIGNED: build/pdf-maker-unsigned.apk ($(du -h build/pdf-maker-unsigned.apk | cut -f1))"
+    exit 0
+fi
 if [ -f "$RELEASE_KEYSTORE" ] && [ -f "$RELEASE_KEYSTORE_PASS_FILE" ]; then
     echo "      key: RELEASE, $RELEASE_KEYSTORE (alias $RELEASE_KEY_ALIAS)"
     "$BT/apksigner" sign --min-sdk-version $MIN_SDK \
