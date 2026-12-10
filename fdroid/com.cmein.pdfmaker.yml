@@ -34,7 +34,12 @@ Builds:
     # missing output below. This commit carries the same versionCode 2 and
     # versionName 1.0.1 in the manifest; only the build script differs.
     # The next release will be tagged with the unsigned mode already in it.
-    commit: 67013344f66b3d7a5b5f36caa299e5c8cf42df2f
+    #
+    # Moved from 67013344 after that commit's build.sh died on the buildserver
+    # with no output: a non-matching glob under `set -o pipefail`, and a call to
+    # macOS-only /usr/libexec/java_home. This commit fixes both and prints the
+    # SDK, build-tools, android.jar and javac it resolved before building.
+    commit: 7c459a60154af6c591afd254d91dc01704d5fc65
     # No gradle: field. There is no Gradle in this project at all. build.sh
     # drives aapt2, javac, d8, zipalign and apksigner directly, which is the
     # whole build, and it reads ANDROID_HOME, so it picks up the buildserver's
