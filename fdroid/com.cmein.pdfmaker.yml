@@ -47,6 +47,12 @@ Builds:
     #
     # --unsigned stops after zipalign. F-Droid signs with its own key, so a
     # build that signed itself would be thrown away.
+    # The buildserver image ships platform-tools and build-tools;31.0.0 and no
+    # SDK platform at all, so there is no android.jar to compile against. A
+    # Gradle build pulls one in by itself; a build without Gradle has to ask.
+    # Same line as metadata/io.github.rufid.yml in fdroiddata, which installs
+    # the same platform and build-tools pair.
+    prebuild: sdkmanager "platforms;android-36" "build-tools;36.0.0"
     build:
       - ./build.sh --unsigned
     output: build/pdf-maker-unsigned.apk
