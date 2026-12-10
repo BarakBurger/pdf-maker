@@ -31,26 +31,72 @@
 # the debug key and says so, loudly: a debug-signed APK must never be shipped.
 set -euo pipefail
 
-SDK="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
-# Highest installed build-tools and platform at or above TARGET_SDK, rather than
-# one pinned version: this has to build on F-Droid's buildserver and on anyone
-# else's machine, neither of which has the exact versions this Mac happens to.
-BT="${BUILD_TOOLS:-$(ls -d "$SDK"/build-tools/* 2>/dev/null | sort -V | tail -1)}"
-PLATFORM="${ANDROID_JAR:-$(ls -d "$SDK"/platforms/android-* 2>/dev/null | sort -V | tail -1)/android.jar}"
+# Highest installed build-tools and platform, rather than one pinned version:
+# this has to build on F-Droid's buildserver and on anyone else's machine,
+# neither of which has the exact versions this Mac happens to.
+#
+# Resolved through a glob into an array rather than `ls ... | sort -V | tail -1`.
+# Under `set -o pipefail` a glob that matches nothing makes `ls` exit non-zero,
+# pipefail propagates it, `set -e` kills the script, and `2>/dev/null` means it
+# dies without printing anything at all. That is exactly what happened on
+# F-Droid's buildserver: the job log showed the script invoked and nothing more.
+# A build script that cannot say why it failed is a build script nobody can fix.
+highest() {        # highest <glob-parent> <glob-tail>; prints nothing if none match
+    local matches=( "$1"/$2 )
+    [ -e "${matches[0]}" ] || return 0
+    printf '%s\n' "${matches[@]}" | sort -V | tail -1
+}
+
+# No ANDROID_HOME fallback to a macOS path. If it is unset, say so and name the
+# variable, instead of failing later on a directory that was never going to exist.
+SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+if [ -z "$SDK" ]; then
+    for guess in "$HOME/Library/Android/sdk" "$HOME/Android/Sdk" /opt/android-sdk /usr/lib/android-sdk; do
+        [ -d "$guess" ] && { SDK="$guess"; break; }
+    done
+fi
+[ -n "$SDK" ] || { echo "build.sh: no Android SDK found. Set ANDROID_HOME." >&2; exit 1; }
+[ -d "$SDK" ] || { echo "build.sh: ANDROID_HOME is '$SDK', which is not a directory." >&2; exit 1; }
+
+BT="${BUILD_TOOLS:-$(highest "$SDK/build-tools" '*')}"
+[ -n "$BT" ] || { echo "build.sh: no build-tools under $SDK/build-tools. Set BUILD_TOOLS." >&2; exit 1; }
+
+if [ -n "${ANDROID_JAR:-}" ]; then
+    PLATFORM="$ANDROID_JAR"
+else
+    platform_dir="$(highest "$SDK/platforms" 'android-*')"
+    [ -n "$platform_dir" ] || { echo "build.sh: no platforms under $SDK/platforms. Set ANDROID_JAR." >&2; exit 1; }
+    PLATFORM="$platform_dir/android.jar"
+fi
+[ -f "$PLATFORM" ] || { echo "build.sh: android.jar not found at $PLATFORM" >&2; exit 1; }
 ADB="$SDK/platform-tools/adb"
-BUNDLETOOL="${BUNDLETOOL:-$HOME/.android-tools/bundletool/bundletool.jar}"
-KEYSTORE="${KEYSTORE:-$HOME/.android-keys/pdf-maker-upload.jks}"
+BUNDLETOOL="${BUNDLETOOL:-${HOME:-/tmp}/.android-tools/bundletool/bundletool.jar}"
+KEYSTORE="${KEYSTORE:-${HOME:-/tmp}/.android-keys/pdf-maker-upload.jks}"
 KEY_ALIAS="${KEY_ALIAS:-upload}"
-KEYSTORE_PASS_FILE="${KEYSTORE_PASS_FILE:-$HOME/.android-keys/pdf-maker-upload.pass}"
-RELEASE_KEYSTORE="${RELEASE_KEYSTORE:-$HOME/.android-keys/pdf-maker-upload.jks}"
+KEYSTORE_PASS_FILE="${KEYSTORE_PASS_FILE:-${HOME:-/tmp}/.android-keys/pdf-maker-upload.pass}"
+RELEASE_KEYSTORE="${RELEASE_KEYSTORE:-${HOME:-/tmp}/.android-keys/pdf-maker-upload.jks}"
 RELEASE_KEY_ALIAS="${RELEASE_KEY_ALIAS:-upload}"
-RELEASE_KEYSTORE_PASS_FILE="${RELEASE_KEYSTORE_PASS_FILE:-$HOME/.android-keys/pdf-maker-upload.pass}"
+RELEASE_KEYSTORE_PASS_FILE="${RELEASE_KEYSTORE_PASS_FILE:-${HOME:-/tmp}/.android-keys/pdf-maker-upload.pass}"
 MIN_SDK=26
 TARGET_SDK=36
 PKG=com.cmein.pdfmaker
 
-export JAVA_HOME="${JAVA_HOME:-$(/usr/libexec/java_home)}"
-export PATH="$JAVA_HOME/bin:$PATH"
+# /usr/libexec/java_home exists only on macOS. Calling it unconditionally is
+# what a script written on a Mac and run on Linux dies of, so it is tried only
+# where it exists, and a JDK already on PATH is accepted as it is.
+if [ -z "${JAVA_HOME:-}" ] && [ -x /usr/libexec/java_home ]; then
+    JAVA_HOME="$(/usr/libexec/java_home)"
+fi
+if [ -n "${JAVA_HOME:-}" ]; then
+    export JAVA_HOME
+    export PATH="$JAVA_HOME/bin:$PATH"
+fi
+command -v javac >/dev/null || { echo "build.sh: no javac on PATH and JAVA_HOME unset." >&2; exit 1; }
+
+echo "[env] sdk=$SDK"
+echo "[env] build-tools=$BT"
+echo "[env] android.jar=$PLATFORM"
+echo "[env] javac=$(command -v javac)"
 
 MODE=apk
 SERIAL=""
