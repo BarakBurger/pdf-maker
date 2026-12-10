@@ -19,6 +19,21 @@ them with the camera, order them, build a one-photo-per-page PDF and share it.
 
 The app asks for **no runtime permissions at all** and declares none in the manifest.
 
+### The page store
+
+Every photo you add is copied into the app's own storage as a page-sized JPEG (longest
+edge 2000 px, quality 82) and the order is kept in a manifest beside it. Two things fall
+out of that:
+
+- **The document survives**. The photo picker's read grant is not ours to keep, so a
+  saved URI stops working once the process is killed. A copy does not, and the pages
+  come back in order however the app was last closed.
+- **The PDF stays small**. The page is written into the PDF as the JPEG it already is,
+  with `/DCTDecode`. `android.graphics.pdf.PdfDocument` cannot do this: it draws through
+  a canvas, which costs it the JPEG, and what lands in the file is every pixel, deflated.
+  Three 12 MP photos came to **6.1 MB** that way and come to **534 KB** this way. So the
+  PDF is written by hand, in `PdfBuilder`.
+
 ## Requirements
 
 Android 8.0 (API 26) or newer.

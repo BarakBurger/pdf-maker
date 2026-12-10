@@ -1,16 +1,21 @@
 package com.cmein.pdfmaker;
 
 import android.graphics.Bitmap;
-import android.net.Uri;
+
+import java.io.File;
 
 /** One photo queued to become one page of the PDF. */
 final class Page {
 
-    final Uri source;
+    /** The stored copy of the photo, or null while it is still being added. */
+    File file;
     Bitmap thumbnail;
     boolean broken;
 
-    Page(Uri source) {
-        this.source = source;
+    Page() {
+    }
+
+    Page(File file) {
+        this.file = file;
     }
 }

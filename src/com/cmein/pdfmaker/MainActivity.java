@@ -44,7 +44,6 @@ public class MainActivity extends Activity {
     private static final int REQUEST_SAVE_COPY = 13;
     private static final int THUMBNAIL_EDGE = 400;
     private static final int MAX_FROM_GALLERY = 100;
-    private static final String STATE_SOURCES = "sources";
     private static final String STATE_PENDING_PHOTO = "pendingPhoto";
 
     private final List<Page> pages = new ArrayList<Page>();
@@ -102,40 +101,49 @@ public class MainActivity extends Activity {
             }
         });
 
-        restore(state);
+        if (state != null) {
+            String photo = state.getString(STATE_PENDING_PHOTO);
+            if (photo != null) {
+                pendingPhoto = Uri.parse(photo);
+            }
+        }
+        restoreDocument();
         refresh();
     }
 
     @Override
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
-        ArrayList<String> sources = new ArrayList<String>(pages.size());
-        for (Page page : pages) {
-            sources.add(page.source.toString());
-        }
-        out.putStringArrayList(STATE_SOURCES, sources);
+        // The document itself lives in the page store, not in this bundle, so that it
+        // also survives the process being killed while the app sits in the background.
         if (pendingPhoto != null) {
             out.putString(STATE_PENDING_PHOTO, pendingPhoto.toString());
         }
     }
 
-    private void restore(Bundle state) {
-        if (state == null) {
-            return;
+    /** Brings back the document exactly as it was left, however the app was last closed. */
+    private void restoreDocument() {
+        List<File> stored = Pages.restore(this);
+        Pages.sweep(this, stored);
+        for (File file : stored) {
+            Page page = new Page(file);
+            pages.add(page);
+            loadThumbnail(page);
         }
-        String photo = state.getString(STATE_PENDING_PHOTO);
-        if (photo != null) {
-            pendingPhoto = Uri.parse(photo);
+    }
+
+    private void saveOrder() {
+        Pages.save(this, storedFiles());
+    }
+
+    private List<File> storedFiles() {
+        List<File> files = new ArrayList<File>(pages.size());
+        for (Page page : pages) {
+            if (page.file != null) {
+                files.add(page.file);
+            }
         }
-        List<String> sources = state.getStringArrayList(STATE_SOURCES);
-        if (sources == null) {
-            return;
-        }
-        List<Uri> uris = new ArrayList<Uri>(sources.size());
-        for (String source : sources) {
-            uris.add(Uri.parse(source));
-        }
-        addPages(uris);
+        return files;
     }
 
     @Override
@@ -193,11 +201,14 @@ public class MainActivity extends Activity {
         }
         switch (requestCode) {
             case REQUEST_GALLERY:
-                addPages(urisFrom(data));
+                addPhotos(urisFrom(data), null);
                 break;
             case REQUEST_CAMERA:
                 if (pendingPhoto != null) {
-                    addPages(java.util.Collections.singletonList(pendingPhoto));
+                    // The camera wrote a full-size shot into the shared directory. Once it
+                    // has been copied into the page store that original is dead weight.
+                    File shot = new File(FilesProvider.dir(this), pendingPhoto.getLastPathSegment());
+                    addPhotos(java.util.Collections.singletonList(pendingPhoto), shot);
                     pendingPhoto = null;
                 }
                 break;
@@ -230,16 +241,53 @@ public class MainActivity extends Activity {
         return uris;
     }
 
-    private void addPages(List<Uri> sources) {
+    /**
+     * Each photo gets a cell straight away and is copied into the page store in the
+     * background, so a long selection fills in one by one instead of freezing the grid.
+     */
+    private void addPhotos(List<Uri> sources, File discardAfter) {
         if (sources.isEmpty()) {
             return;
         }
         for (Uri source : sources) {
-            Page page = new Page(source);
+            Page page = new Page();
             pages.add(page);
-            loadThumbnail(page);
+            importPhoto(page, source, discardAfter);
         }
         refresh();
+    }
+
+    private void importPhoto(final Page page, final Uri source, final File discardAfter) {
+        workers.execute(new Runnable() {
+            @Override
+            public void run() {
+                File stored = null;
+                Bitmap thumbnail = null;
+                try {
+                    stored = Pages.importPhoto(MainActivity.this, source);
+                    thumbnail = Images.decode(
+                            MainActivity.this, Uri.fromFile(stored), THUMBNAIL_EDGE);
+                } catch (IOException | RuntimeException e) {
+                    Log.w(TAG, "could not add " + source, e);
+                } finally {
+                    if (discardAfter != null && discardAfter.isFile() && !discardAfter.delete()) {
+                        Log.w(TAG, "could not delete " + discardAfter);
+                    }
+                }
+                final File file = stored;
+                final Bitmap loaded = thumbnail;
+                ui.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        page.file = file;
+                        page.thumbnail = loaded;
+                        page.broken = file == null;
+                        saveOrder();
+                        refresh();
+                    }
+                });
+            }
+        });
     }
 
     private void loadThumbnail(final Page page) {
@@ -248,9 +296,10 @@ public class MainActivity extends Activity {
             public void run() {
                 Bitmap thumbnail = null;
                 try {
-                    thumbnail = Images.decode(MainActivity.this, page.source, THUMBNAIL_EDGE);
+                    thumbnail = Images.decode(
+                            MainActivity.this, Uri.fromFile(page.file), THUMBNAIL_EDGE);
                 } catch (IOException | RuntimeException e) {
-                    Log.w(TAG, "thumbnail failed for " + page.source, e);
+                    Log.w(TAG, "thumbnail failed for " + page.file, e);
                 }
                 final Bitmap loaded = thumbnail;
                 ui.post(new Runnable() {
@@ -303,6 +352,7 @@ public class MainActivity extends Activity {
         }
         Page moved = pages.remove(from);
         pages.add(to, moved);
+        saveOrder();
         adapter.notifyDataSetChanged();
     }
 
@@ -314,6 +364,10 @@ public class MainActivity extends Activity {
         if (removed.thumbnail != null) {
             removed.thumbnail.recycle();
         }
+        if (removed.file != null && !removed.file.delete()) {
+            Log.w(TAG, "could not delete " + removed.file);
+        }
+        saveOrder();
         refresh();
     }
 
@@ -334,9 +388,10 @@ public class MainActivity extends Activity {
         if (pages.isEmpty()) {
             return;
         }
-        final List<Uri> sources = new ArrayList<Uri>(pages.size());
-        for (Page page : pages) {
-            sources.add(page.source);
+        final List<File> sources = storedFiles();
+        if (sources.isEmpty()) {
+            toast("These pages could not be read.");
+            return;
         }
         final Dialog progress = showProgress();
         final TextView message = progress.findViewById(android.R.id.text1);
@@ -369,7 +424,7 @@ public class MainActivity extends Activity {
                     public void run() {
                         progress.dismiss();
                         if (built != null) {
-                            showResult(built);
+                            showResult(built, sources.size());
                         } else {
                             toast("Could not create the PDF: " + failure);
                         }
@@ -403,11 +458,11 @@ public class MainActivity extends Activity {
         return dialog;
     }
 
-    private void showResult(final File pdf) {
+    private void showResult(final File pdf, final int count) {
         new AlertDialog.Builder(this)
                 .setTitle("PDF ready")
-                .setMessage(pdf.getName() + "\n" + pages.size()
-                        + (pages.size() == 1 ? " page" : " pages") + ", " + readableSize(pdf.length()))
+                .setMessage(pdf.getName() + "\n" + count
+                        + (count == 1 ? " page" : " pages") + ", " + readableSize(pdf.length()))
                 .setPositiveButton("Share", new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
