@@ -93,14 +93,27 @@ final class Pages {
         return opaque;
     }
 
-    /** Writes the order of the document, so the next launch can rebuild it. */
-    static void save(Context ctx, List<File> files) {
+    /**
+     * Writes the order of the document, so the next launch can rebuild it.
+     *
+     * <p>One line per page, the stored file name and then the URI it was added from,
+     * separated by a tab. A line written before the source was recorded has the name
+     * alone, and still reads correctly.
+     */
+    static void save(Context ctx, List<Page> pages) {
         File manifest = new File(dir(ctx), MANIFEST);
         try {
             Writer writer = new OutputStreamWriter(new FileOutputStream(manifest), "UTF-8");
             try {
-                for (File file : files) {
-                    writer.write(file.getName());
+                for (Page page : pages) {
+                    if (page.file == null) {
+                        continue;
+                    }
+                    writer.write(page.file.getName());
+                    if (page.source != null && !page.source.isEmpty()) {
+                        writer.write("\t");
+                        writer.write(page.source);
+                    }
                     writer.write("\n");
                 }
                 writer.flush();
@@ -115,25 +128,29 @@ final class Pages {
     }
 
     /** The document as it was left, in order. Pages whose file has gone are dropped. */
-    static List<File> restore(Context ctx) {
-        List<File> files = new ArrayList<File>();
+    static List<Page> restore(Context ctx) {
+        List<Page> pages = new ArrayList<Page>();
         File manifest = new File(dir(ctx), MANIFEST);
         if (!manifest.isFile()) {
-            return files;
+            return pages;
         }
         try {
             BufferedReader reader = new BufferedReader(
                     new InputStreamReader(new java.io.FileInputStream(manifest), "UTF-8"));
             try {
-                String name;
-                while ((name = reader.readLine()) != null) {
-                    name = name.trim();
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    int tab = line.indexOf('\t');
+                    String name = (tab < 0 ? line : line.substring(0, tab)).trim();
+                    String source = tab < 0 ? null : line.substring(tab + 1).trim();
                     if (name.isEmpty() || name.contains("/") || name.equals(MANIFEST)) {
                         continue;
                     }
                     File file = new File(dir(ctx), name);
                     if (file.isFile()) {
-                        files.add(file);
+                        Page page = new Page(file);
+                        page.source = source == null || source.isEmpty() ? null : source;
+                        pages.add(page);
                     }
                 }
             } finally {
@@ -142,7 +159,7 @@ final class Pages {
         } catch (IOException e) {
             android.util.Log.w("PdfMaker", "could not read the page order", e);
         }
-        return files;
+        return pages;
     }
 
     /** Deletes stored pages that the document no longer refers to. */

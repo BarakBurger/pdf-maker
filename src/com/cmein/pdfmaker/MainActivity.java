@@ -54,6 +54,7 @@ public class MainActivity extends Activity {
     private TextView subtitle;
     private View emptyState;
     private Button buildButton;
+    private Button clearButton;
     private Uri pendingPhoto;
     private File savedPdf;
 
@@ -65,6 +66,7 @@ public class MainActivity extends Activity {
         subtitle = findViewById(R.id.subtitle);
         emptyState = findViewById(R.id.empty);
         buildButton = findViewById(R.id.btn_build);
+        clearButton = findViewById(R.id.btn_clear);
 
         adapter = new PageAdapter(this, pages, new PageAdapter.Listener() {
             @Override
@@ -100,6 +102,12 @@ public class MainActivity extends Activity {
                 buildPdf();
             }
         });
+        clearButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                confirmClearAll();
+            }
+        });
 
         if (state != null) {
             String photo = state.getString(STATE_PENDING_PHOTO);
@@ -123,17 +131,20 @@ public class MainActivity extends Activity {
 
     /** Brings back the document exactly as it was left, however the app was last closed. */
     private void restoreDocument() {
-        List<File> stored = Pages.restore(this);
-        Pages.sweep(this, stored);
-        for (File file : stored) {
-            Page page = new Page(file);
+        List<Page> stored = Pages.restore(this);
+        List<File> files = new ArrayList<File>(stored.size());
+        for (Page page : stored) {
+            files.add(page.file);
+        }
+        Pages.sweep(this, files);
+        for (Page page : stored) {
             pages.add(page);
             loadThumbnail(page);
         }
     }
 
     private void saveOrder() {
-        Pages.save(this, storedFiles());
+        Pages.save(this, pages);
     }
 
     private List<File> storedFiles() {
@@ -249,12 +260,45 @@ public class MainActivity extends Activity {
         if (sources.isEmpty()) {
             return;
         }
+        int skipped = 0;
+        int added = 0;
         for (Uri source : sources) {
+            if (alreadyInDocument(source.toString())) {
+                skipped++;
+                continue;
+            }
             Page page = new Page();
+            page.source = source.toString();
             pages.add(page);
             importPhoto(page, source, discardAfter);
+            added++;
+        }
+        if (added == 0 && discardAfter != null && discardAfter.isFile()
+                && !discardAfter.delete()) {
+            // Nothing was imported, so no worker will clean this up.
+            Log.w(TAG, "could not delete " + discardAfter);
+        }
+        if (skipped > 0) {
+            toast(skipped == 1
+                    ? "That photo is already in the document."
+                    : skipped + " of those photos are already in the document.");
         }
         refresh();
+    }
+
+    /**
+     * A photo picked a second time used to land as another page with no notice, and a
+     * doubled page is easy to miss in the grid. The picker can hand out a different URI
+     * for the same photo in a later session, so this catches the repeat it can see and
+     * does not claim to catch every one.
+     */
+    private boolean alreadyInDocument(String source) {
+        for (Page page : pages) {
+            if (source.equals(page.source)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void importPhoto(final Page page, final Uri source, final File discardAfter) {
@@ -371,6 +415,43 @@ public class MainActivity extends Activity {
         refresh();
     }
 
+    /**
+     * Starting the next document. Without this the only way to empty the grid is to
+     * tap the X on every page in turn, which is a chore after a long document.
+     */
+    private void confirmClearAll() {
+        final int count = pages.size();
+        if (count == 0) {
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Start a new PDF?")
+                .setMessage("This removes " + count + (count == 1 ? " page" : " pages")
+                        + " from the document. Any PDF you already saved or shared is kept.")
+                .setPositiveButton("Clear all", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        clearAll();
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void clearAll() {
+        for (Page page : pages) {
+            if (page.thumbnail != null) {
+                page.thumbnail.recycle();
+            }
+            if (page.file != null && !page.file.delete()) {
+                Log.w(TAG, "could not delete " + page.file);
+            }
+        }
+        pages.clear();
+        saveOrder();
+        refresh();
+    }
+
     private void refresh() {
         adapter.notifyDataSetChanged();
         int count = pages.size();
@@ -378,6 +459,7 @@ public class MainActivity extends Activity {
                 ? "Add photos to begin"
                 : count + (count == 1 ? " page" : " pages") + " ready");
         emptyState.setVisibility(count == 0 ? View.VISIBLE : View.GONE);
+        clearButton.setVisibility(count == 0 ? View.GONE : View.VISIBLE);
         buildButton.setEnabled(count > 0);
         buildButton.setAlpha(count > 0 ? 1f : 0.5f);
     }
