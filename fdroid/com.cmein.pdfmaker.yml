@@ -26,20 +26,11 @@ RepoType: git
 Repo: https://github.com/BarakBurger/pdf-maker.git
 
 Builds:
-  - versionName: 1.0.1
-    versionCode: 2
-    # A commit, not the v1.0.1 tag, and deliberately. The tag was cut before
-    # build.sh learned --unsigned, so a build from the tag would not understand
-    # the flag, would write a signed build/pdf-maker.apk, and would fail on the
-    # missing output below. This commit carries the same versionCode 2 and
-    # versionName 1.0.1 in the manifest; only the build script differs.
-    # The next release will be tagged with the unsigned mode already in it.
-    #
-    # Moved on from 67013344 and 7c459a60, whose build.sh died on the buildserver
-    # with no output: a non-matching glob under `set -o pipefail`, and a call to
-    # macOS-only /usr/libexec/java_home. This commit fixes both and prints the
-    # SDK, build-tools, android.jar and javac it resolved before building.
-    commit: cf0b129987018e7f4d95536c934c763be14287b3
+  - versionName: 1.0.2
+    versionCode: 3
+    # The tag itself, not a commit. The v1.0.1 tag was cut before build.sh learned
+    # --unsigned and could not be built here; this one carries it.
+    commit: v1.0.2
     # No gradle: field. There is no Gradle in this project at all. build.sh
     # drives aapt2, javac, d8, zipalign and apksigner directly, which is the
     # whole build, and it reads ANDROID_HOME, so it picks up the buildserver's
@@ -47,17 +38,20 @@ Builds:
     #
     # --unsigned stops after zipalign. F-Droid signs with its own key, so a
     # build that signed itself would be thrown away.
-    # The buildserver image ships platform-tools and build-tools;31.0.0 and no
-    # SDK platform at all, so there is no android.jar to compile against. A
-    # Gradle build pulls one in by itself; a build without Gradle has to ask.
-    # Same line as metadata/io.github.rufid.yml in fdroiddata, which installs
-    # the same platform and build-tools pair.
-    prebuild: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+    # The buildserver image ships platform-tools and no SDK platform at all, so
+    # there is no android.jar to compile against. A Gradle build pulls one in by
+    # itself; a build without Gradle has to ask.
+    #
+    # This pair is exactly what the published APK was built with, and build.sh
+    # takes the highest installed of each. Install a lower pair and the build
+    # here stops matching the release byte for byte, which is what a verification
+    # compares. Both ids exist in Google's own repository index.
+    prebuild: sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
     build:
       - ./build.sh --unsigned
     output: build/pdf-maker-unsigned.apk
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags
-CurrentVersion: 1.0.1
-CurrentVersionCode: 2
+CurrentVersion: 1.0.2
+CurrentVersionCode: 3
