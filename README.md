@@ -1,7 +1,12 @@
 # PDF Maker
 
-An Android app that turns photos into a PDF. Pick images from the gallery or shoot
+A free Android app that turns photos into a PDF. Pick images from the gallery or shoot
 them with the camera, order them, build a one-photo-per-page PDF and share it.
+
+Version 1.0.2, Android 8.0+, package `com.cmein.pdfmaker`. No account, no ads, no analytics, no
+trackers, and no network calls of any kind. The app asks for no permissions at all.
+
+Made and given away by [CMeIn](https://cmein.com).
 
 ## What it does
 
